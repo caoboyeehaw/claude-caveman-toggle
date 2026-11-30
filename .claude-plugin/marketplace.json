@@ -1,0 +1,5 @@
+{
+  "name": "caveman-toggle",
+  "owner": { "name": "caoboyeehaw" },
+  "plugins": [{ "name": "caveman-toggle", "source": "./" }]
+}
