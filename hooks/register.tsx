@@ -68,28 +68,34 @@ export const register: Register = on => {
     return { ...r, sections: [...r.sections, { id: 'caveman-toggle:rules', text: RULES, scope: 'session' }] }
   })
 
-  // The menu: a panel right above the message box, in the message box's own colours
+  // The menu: a panel right above the message box, in the message box's own colours.
+  // A header (state + close), then three labelled rows, each Off | On.
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey || !(await read($, menuOpen))) return next(e)
     const { Box, Button, Text } = $.ui.resolve(e)
     const onNow = await isOnNow($)
     const act = (fn: () => Promise<void>) => async () => { await fn(); await close($) }
+    const row = (title: string, hint: string, k: string, off: () => Promise<void>, on_: () => Promise<void>, mark?: boolean) => (
+      <Box key={k} flexDirection="row" gap={2} justifyContent="space-between">
+        <Box flexDirection="column" width={34}>
+          <Text bold>{title}</Text>
+          <Text dimColor>{hint}</Text>
+        </Box>
+        <Box flexDirection="row" gap={1}>
+          <Button key={k + '-off'} label={mark && !onNow ? '✓ Off' : 'Off'} onPress={act(off)} />
+          <Button key={k + '-on'} label={mark && onNow ? '✓ On' : 'On'} onPress={act(on_)} />
+        </Box>
+      </Box>
+    )
     return (
       <Box flexDirection="column" gap={1} padding={1} backgroundColor="surface-2" borderStyle="round" borderColor="border">
-        <Text>🗿 Caveman is {onNow ? 'on' : 'off'} in this chat</Text>
-        <Box flexDirection="row" gap={1}>
-          <Button key="chat-off" label="Off in this chat" onPress={act(() => setChat($, false))} />
-          <Button key="chat-on" label="On in this chat" onPress={act(() => setChat($, true))} />
+        <Box flexDirection="row" justifyContent="space-between">
+          <Text bold>🗿 Caveman · {onNow ? 'on' : 'off'} in this chat</Text>
+          <Button key="close" label="✕" plain onPress={() => close($)} />
         </Box>
-        <Box flexDirection="row" gap={1}>
-          <Button key="now-off" label="Off for all chats NOW" onPress={act(() => setAll($, 'now', false))} />
-          <Button key="now-on" label="On for all chats NOW" onPress={act(() => setAll($, 'now', true))} />
-        </Box>
-        <Box flexDirection="row" gap={1}>
-          <Button key="fwd-off" label="Off for all chats going forward" onPress={act(() => setAll($, 'forward', false))} />
-          <Button key="fwd-on" label="On for all chats going forward" onPress={act(() => setAll($, 'forward', true))} />
-        </Box>
-        <Button key="close" label="Close" onPress={() => close($)} />
+        {row('This chat', 'Only this conversation', 'chat', () => setChat($, false), () => setChat($, true), true)}
+        {row('All chats · now', 'Every chat, open ones included', 'now', () => setAll($, 'now', false), () => setAll($, 'now', true))}
+        {row('All chats · going forward', 'New chats only; open chats keep theirs', 'fwd', () => setAll($, 'forward', false), () => setAll($, 'forward', true))}
       </Box>
     )
   })
