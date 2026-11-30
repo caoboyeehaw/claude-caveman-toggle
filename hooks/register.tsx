@@ -73,7 +73,7 @@ export const register: Register = on => {
     return next(e)
   })
 
-  on('command.run', { name: 'caveman-menu' }, async ($, e, next) => {
+  on('command.run', { command: 'caveman-menu' }, async ($, e, next) => {
     await update($, menuOpen, () => true)
     return { text: 'Caveman menu opened above the message box.' }
   })
