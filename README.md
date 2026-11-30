@@ -1,6 +1,14 @@
 # caveman-toggle
 
-A Claude Code mod that adds a 🗿 **Caveman** button to the footer (next to the model name). Click it for a small panel above the message box: turn caveman on/off in this chat, or **On for all chats** / **Off for all chats** (the latest choice wins). `/caveman` toggles this chat, `/caveman-all` asks for all chats. Caveman = terse answers: answer first, short sentences, no filler or recaps; code, commands, paths, numbers and errors kept exact; warnings about risky actions stay in full sentences. Off = nothing added to the prompt.
+A Claude Code mod that adds a 🗿 **Caveman** button to the footer (next to the model name). Click it (or type `/caveman`) for a small panel above the message box with six choices:
+
+- **Off in this chat** / **On in this chat**
+- **Off for all chats NOW** / **On for all chats NOW**: every chat, open ones included
+- **Off for all chats going forward** / **On for all chats going forward**: chats started from now on; open chats keep their setting
+
+The latest choice that applies to a chat wins.
+
+Caveman = terse answers: answer first, short sentences, no filler or recaps; code, commands, paths, numbers and errors kept exact; warnings about risky actions stay in full sentences. Off = nothing added to the prompt.
 
 ## Install
 
