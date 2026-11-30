@@ -31,6 +31,20 @@ async function toggleChat($: Engine) {
   return now
 }
 
+// One button (the desktop footer draws one control reliably): a menu for this chat or all chats.
+async function menu($: Engine) {
+  const onNow = await isOnNow($)
+  const here = onNow ? 'Off in this chat' : 'On in this chat'
+  let pick: string
+  try {
+    pick = await $.ui.ask('Caveman: this chat or all chats?', [here, 'On for all chats', 'Off for all chats'])
+  } catch {
+    return
+  }
+  if (pick === here) return void (await toggleChat($))
+  await applyAll($, pick)
+}
+
 async function chooseAll($: Engine) {
   let pick: string
   try {
@@ -38,6 +52,10 @@ async function chooseAll($: Engine) {
   } catch {
     return
   }
+  await applyAll($, pick)
+}
+
+async function applyAll($: Engine, pick: string) {
   if (pick !== 'On for all chats' && pick !== 'Off for all chats') return
   const isOn = pick === 'On for all chats'
   const at = await $.clock.now()
@@ -74,8 +92,7 @@ export const register: Register = on => {
     const onNow = await isOnNow($)
     return (
       <Box>
-        <Button key="caveman" label={onNow ? '🗿 Caveman: on' : '🗿 Caveman: off'} onPress={() => toggleChat($)} />
-        <Button key="caveman-all" label="🗿 All chats…" onPress={() => chooseAll($)} />
+        <Button key="caveman" label={onNow ? '🗿 Caveman: on ▾' : '🗿 Caveman: off ▾'} onPress={() => menu($)} />
         {await next(e)}
       </Box>
     )
