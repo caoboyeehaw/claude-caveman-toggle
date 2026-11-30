@@ -15,7 +15,7 @@ Turns the real [JuliusBrussee/caveman](https://github.com/JuliusBrussee/caveman)
 - its Claude Code plugin: `/caveman`, `/ultracave`, `/megacave`, `/caveman-compress`, the cavecrew agents and its skills;
 - `caveman enable claude`: its local proxy (input and output compression, waste fixes), its native hooks (the proxy starts itself from them), output recovery over MCP, and its scripts.
 
-Heavy On turns Lite off. Off runs `caveman disable claude` and disables the plugin. New chats pick up a change; open chats need a restart to load Heavy, and none to drop it.
+Heavy On turns Lite off. Off runs `caveman disable claude`, disables the plugin and removes the old Bash shrink-hook entry that 0.10.x wrote into `~/.claude/settings.json` (Off leaves the CLI and plugin installed; `npm uninstall -g @caveman-ai/cli` and `claude plugin uninstall caveman@caveman` remove them). New chats pick up a change; open chats need a restart to load Heavy, and none to drop it.
 
 Setup is automatic: the first time you turn Heavy on, the mod asks once, then installs whatever is missing -
 `npm i -g @caveman-ai/cli`, `caveman setup --yes`, the `JuliusBrussee/caveman` marketplace and the `caveman@caveman`

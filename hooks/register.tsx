@@ -86,9 +86,41 @@ async function step($: Engine, text: string) {
   $.ui.status('🗿 ' + text)
 }
 
+// The CLI is there when npm lists it globally (does not depend on the CLI's own flags)
+async function cliInstalled($: Engine) {
+  return (await sh($, ['npm', 'ls', '-g', '@caveman-ai/cli', '--depth=0'])).ok
+}
+
+// 0.10.x wrote its own Bash shrink-hook entry into ~/.claude/settings.json (pointing at the CLI's index.js).
+// Later versions leave hooks to `caveman enable / disable claude`, so that old entry is removed on every switch:
+// left behind, it runs on every Bash call (and fails while the CLI is not installed).
+async function dropLegacyHook($: Engine) {
+  const dir = (await $.env.get('CLAUDE_CONFIG_DIR')) || ((await $.env.get('USERPROFILE')) || (await $.env.get('HOME')) || '') + '/.claude'
+  const file = dir + '/settings.json'
+  let text: string
+  try {
+    text = await $.fs.read(file)
+  } catch {
+    return
+  }
+  let s: { hooks?: { PreToolUse?: unknown[] } }
+  try {
+    s = JSON.parse(text)
+  } catch {
+    return // not valid JSON: leave the file alone
+  }
+  const pre = s.hooks?.PreToolUse
+  if (!Array.isArray(pre)) return
+  const isLegacy = (h: unknown) => { const j = JSON.stringify(h); return j.includes('@caveman-ai/cli/dist/index.js') && j.includes('shrink-hook') }
+  const kept = pre.filter(h => !isLegacy(h))
+  if (kept.length === pre.length) return
+  s.hooks!.PreToolUse = kept
+  await $.fs.write(file, JSON.stringify(s, null, 2) + '\n')
+}
+
 // Installs whatever Heavy still needs; true when everything is in place
 async function ensureHeavyReady($: Engine): Promise<boolean> {
-  const hasCli = (await sh($, ['caveman', '--version'])).ok
+  const hasCli = await cliInstalled($)
   const plugins = (await sh($, ['claude', 'plugin', 'list'])).out
   const hasPlugin = plugins.includes('caveman@caveman')
   const isSetUp = (await $.store.get('setupDone')) === true
@@ -111,7 +143,7 @@ async function ensureHeavyReady($: Engine): Promise<boolean> {
   if (!hasCli) {
     await step($, 'installing the caveman CLI (npm)…')
     const r = await sh($, ['npm', 'i', '-g', '@caveman-ai/cli'], 600_000)
-    if (!r.ok || !(await sh($, ['caveman', '--version'])).ok) return fail('npm i -g @caveman-ai/cli', r)
+    if (!r.ok || !(await cliInstalled($))) return fail('npm i -g @caveman-ai/cli', r)
   }
   if (!isSetUp) {
     await step($, 'running caveman setup…')
@@ -138,6 +170,7 @@ async function setHeavy($: Engine, isOn: boolean) {
   if (isOn) {
     if (!(await ensureHeavyReady($))) return
     await step($, 'turning Heavy on…')
+    await dropLegacyHook($)
     await sh($, ['claude', 'plugin', 'enable', 'caveman@caveman', '--scope', 'user'])
     const r = await sh($, ['caveman', 'enable', 'claude'], 300_000)
     await step($, '')
@@ -151,7 +184,8 @@ async function setHeavy($: Engine, isOn: boolean) {
   }
   await step($, 'turning Heavy off…')
   await sh($, ['claude', 'plugin', 'disable', 'caveman@caveman', '--scope', 'user'])
-  await sh($, ['caveman', 'disable', 'claude'], 300_000)
+  if (await cliInstalled($)) await sh($, ['caveman', 'disable', 'claude'], 300_000)
+  await dropLegacyHook($)
   await step($, '')
   await $.store.set('heavy', false)
 }
