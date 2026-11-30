@@ -10,22 +10,23 @@ Adds caveman's answer-style rules to the system prompt: answer first, short sent
 
 The latest choice that applies to a chat wins. Off adds nothing.
 
-## Heavy: the full caveman tool
-Turns on [JuliusBrussee/caveman](https://github.com/JuliusBrussee/caveman) itself, machine-wide:
-- its Claude Code plugin: `/caveman`, `/ultracave`, `/megacave`, `/caveman-compress` and the rest;
-- its shell-output shrinking hook, written bash-safe into `~/.claude/settings.json`; the exact output can be recovered with `caveman retrieve`.
+## Heavy: everything caveman does
+Turns the real [JuliusBrussee/caveman](https://github.com/JuliusBrussee/caveman) fully on, for every chat on the machine:
+- its Claude Code plugin: `/caveman`, `/ultracave`, `/megacave`, `/caveman-compress`, the cavecrew agents and its skills;
+- `caveman enable claude`: its local proxy (input and output compression, waste fixes), its native hooks (the proxy starts itself from them), output recovery over MCP, and its scripts.
 
-Restart open chats to apply it. One-time setup for Heavy:
+Heavy On turns Lite off. Off runs `caveman disable claude` and disables the plugin. New chats pick up a change; open chats need a restart to load Heavy, and none to drop it.
+
+One-time setup for Heavy:
 
 ```
 npm i -g @caveman-ai/cli
-caveman setup --install
-caveman tools mcp install claude
+caveman setup --yes
 claude plugin marketplace add JuliusBrussee/caveman
 claude plugin install caveman@caveman
 ```
 
-caveman's proxy (`caveman claude`, or `caveman enable claude`) is separate: it is not wired by this mod. caveman's CLI sends usage counts by default (`caveman telemetry off`).
+Routing (model picking) also needs a caveman account: `caveman login`. caveman sends usage counts by default (`caveman telemetry off`).
 
 ## Install
 

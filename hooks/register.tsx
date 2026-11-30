@@ -56,19 +56,20 @@ async function setAll($: Engine, key: 'now' | 'forward', isOn: boolean) {
   await $.store.set(key, { isOn, at })
 }
 
-// HEAVY: the real caveman (JuliusBrussee/caveman): its Claude plugin (/caveman, /ultracave, /megacave, compress...)
-// plus its shell-output shrinking hook, written bash-safe into ~/.claude/settings.json. Needs `npm i -g @caveman-ai/cli`
-// (run `caveman setup --install` once for its local tools). Machine-wide; new and restarted chats pick it up.
-const HOOK_JS = `const fs=require('fs'),os=require('os'),p=require('path');
-const f=p.join(os.homedir(),'.claude','settings.json');let s={};try{s=JSON.parse(fs.readFileSync(f,'utf8'))}catch(e){}
-const cli=p.join(process.env.APPDATA||'','npm','node_modules','@caveman-ai','cli','dist','index.js').split(p.sep).join('/');
-const cmd='node "'+cli+'" shrink-hook';s.hooks=s.hooks||{};let pre=(s.hooks.PreToolUse||[]).filter(h=>!JSON.stringify(h).includes('shrink-hook'));
-if(process.argv[1]==='on')pre.push({matcher:'Bash',hooks:[{type:'command',command:cmd}]});s.hooks.PreToolUse=pre;
-fs.writeFileSync(f,JSON.stringify(s,null,2));`
+// HEAVY: everything the real caveman (JuliusBrussee/caveman) does, machine-wide:
+//  - its Claude Code plugin (/caveman, /ultracave, /megacave, /caveman-compress, cavecrew agents, skills);
+//  - `caveman enable claude`: its local proxy (output + input compression, waste fixes; ANTHROPIC_BASE_URL),
+//    its native hooks (session, prompt, tool, compaction; the proxy starts itself from them), output recovery
+//    over MCP and its scripts. Undo: `caveman disable claude`. Routing needs `caveman login` (an account).
+// One-time setup: `npm i -g @caveman-ai/cli` then `caveman setup --yes`. New and restarted chats pick it up.
+async function caveman($: Engine, args: string[]) {
+  const r = await $.process.run(['cmd', '/c', 'caveman', ...args])
+  if (r.exitCode !== 0) await $.process.run(['caveman', ...args])
+}
 
 async function setHeavy($: Engine, isOn: boolean) {
   await $.process.run(['claude', 'plugin', isOn ? 'enable' : 'disable', 'caveman@caveman', '--scope', 'user'])
-  await $.process.run(['node', '-e', HOOK_JS, isOn ? 'on' : 'off'])
+  await caveman($, [isOn ? 'enable' : 'disable', 'claude'])
   await $.store.set('heavy', isOn)
 }
 

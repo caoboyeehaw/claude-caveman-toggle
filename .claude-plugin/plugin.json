@@ -1,1 +1,1 @@
-{ "name": "caveman-toggle", "version": "0.10.1", "description": "A moai button that toggles terse caveman-style answers", "types": "./types/index.d.ts", "license": "MIT", "author": { "name": "caoboyeehaw" } }
+{ "name": "caveman-toggle", "version": "0.11.0", "description": "A moai button that toggles terse caveman-style answers", "types": "./types/index.d.ts", "license": "MIT", "author": { "name": "caoboyeehaw" } }
