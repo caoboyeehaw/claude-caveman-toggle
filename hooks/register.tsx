@@ -94,14 +94,14 @@ export const register: Register = on => {
     const act = (fn: () => Promise<void>) => async () => { await fn(); await close($) }
     // Compact: one line per switch, a red Off and a green On; the active one filled
     const pill = (k: string, isOff: boolean, isActive: boolean, onPress: () => Promise<void>) => (
-      <Box key={k} backgroundColor={isActive ? (isOff ? '#5c2626' : '#1f4d2e') : '#303030'} borderStyle="round" borderColor={isActive ? (isOff ? '#f87171' : '#4ade80') : '#303030'} paddingX={1}>
+      <Box key={k} backgroundColor={isActive ? (isOff ? '#5c2626' : '#1f4d2e') : '#303030'} paddingX={1} paddingY={0}>
         <Button key={k} label={isOff ? 'Off' : 'On'} plain onPress={onPress}>
           <Text color={isOff ? '#f87171' : '#4ade80'} bold={isActive}>{isOff ? 'Off' : 'On'}</Text>
         </Button>
       </Box>
     )
     const line = (k: string, title: string, active: boolean | null, off: () => Promise<void>, on_: () => Promise<void>) => (
-      <Box key={k} flexDirection="row" justifyContent="space-between" alignItems="center">
+      <Box key={k} flexDirection="row" justifyContent="space-between" alignItems="center" gap={1}>
         <Text color="text-secondary">{title}</Text>
         <Box flexDirection="row" gap={1}>
           {pill(k + '-off', true, active === false, act(off))}
@@ -110,18 +110,16 @@ export const register: Register = on => {
       </Box>
     )
     return (
-      <Box flexDirection="row" justifyContent="flex-end">
+      <Box flexDirection="row" justifyContent="flex-end" backgroundColor="transparent">
       <Box flexDirection="column" gap={0} paddingX={1} width="45%" backgroundColor="surface-1" borderStyle="round" borderColor="#303030">
         <Box flexDirection="row" justifyContent="space-between" alignItems="center">
           <Text bold color="text-primary">🗿 Caveman</Text>
           <Button key="close" label="✕" plain dimColor onPress={() => close($)} />
         </Box>
-        <Text color="text-muted">Lite · answer style</Text>
-        {line('chat', 'This chat', onNow, () => setChat($, false), () => setChat($, true))}
-        {line('now', 'All chats, now', null, () => setAll($, 'now', false), () => setAll($, 'now', true))}
-        {line('fwd', 'New chats', null, () => setAll($, 'forward', false), () => setAll($, 'forward', true))}
-        <Text color="text-muted">Heavy · full caveman tool (restart chats)</Text>
-        {line('heavy', 'Heavy, every chat', heavy, () => setHeavy($, false), () => setHeavy($, true))}
+        {line('chat', 'Lite · this chat', onNow, () => setChat($, false), () => setChat($, true))}
+        {line('now', 'Lite · all chats, now', null, () => setAll($, 'now', false), () => setAll($, 'now', true))}
+        {line('fwd', 'Lite · new chats', null, () => setAll($, 'forward', false), () => setAll($, 'forward', true))}
+        {line('heavy', 'Heavy · every chat (restart)', heavy, () => setHeavy($, false), () => setHeavy($, true))}
       </Box>
       </Box>
     )
