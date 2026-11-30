@@ -1,5 +1,5 @@
 import { atom, read, update } from 'claude-code'
-import type { Register, Engine } from 'claude-code'
+import type { Register, EngineInterface as Engine } from 'claude-code'
 
 import type { CavemanLocal } from '../types'
 
@@ -12,6 +12,8 @@ const menuOpen = atom({ plugin: 'caveman-toggle', key: 'menuOpen' } as const, fa
 const startedAt = atom({ plugin: 'caveman-toggle', key: 'startedAt' } as const, 0)
 // Was Heavy on when this chat started? Heavy (a plugin + a settings hook) only loads at a chat's start.
 const heavyAtStart = atom({ plugin: 'caveman-toggle', key: 'heavyAtStart' } as const, false)
+// What Heavy's setup is doing right now ('' = idle), shown in the menu
+const busy = atom({ plugin: 'caveman-toggle', key: 'busy' } as const, '')
 
 const RULES = `Caveman mode is ON. Answer in terse caveman style: answer first, short sentences, drop articles, filler, greetings and recaps. Keep code, commands, file paths, numbers and error text exactly as they are. Keep "not"/"never". Warnings about irreversible or risky actions stay in full sentences.`
 
@@ -61,16 +63,97 @@ async function setAll($: Engine, key: 'now' | 'forward', isOn: boolean) {
 //  - `caveman enable claude`: its local proxy (output + input compression, waste fixes; ANTHROPIC_BASE_URL),
 //    its native hooks (session, prompt, tool, compaction; the proxy starts itself from them), output recovery
 //    over MCP and its scripts. Undo: `caveman disable claude`. Routing needs `caveman login` (an account).
-// One-time setup: `npm i -g @caveman-ai/cli` then `caveman setup --yes`. New and restarted chats pick it up.
-async function caveman($: Engine, args: string[]) {
-  const r = await $.process.run(['cmd', '/c', 'caveman', ...args])
-  if (r.exitCode !== 0) await $.process.run(['caveman', ...args])
+// One-time setup (npm CLI, `caveman setup`, its marketplace + plugin) runs by itself the first time Heavy is
+// turned on, after one confirmation. New and restarted chats pick Heavy up.
+
+type Ran = { ok: boolean; out: string }
+
+// Runs a command (Windows: through cmd /c first, so npm.cmd / caveman.cmd resolve); never throws
+async function sh($: Engine, argv: string[], timeoutMs = 120_000): Promise<Ran> {
+  for (const a of [['cmd', '/c', ...argv], argv]) {
+    try {
+      const r = await $.process.run(a, { timeoutMs })
+      return { ok: r.exitCode === 0, out: (r.stdout + '\n' + r.stderr).trim() }
+    } catch {
+      // this form could not start (no cmd on macOS / Linux, or not on PATH): try the next
+    }
+  }
+  return { ok: false, out: argv[0] + ' could not start' }
+}
+
+async function step($: Engine, text: string) {
+  await update($, busy, () => text)
+  $.ui.status('🗿 ' + text)
+}
+
+// Installs whatever Heavy still needs; true when everything is in place
+async function ensureHeavyReady($: Engine): Promise<boolean> {
+  const hasCli = (await sh($, ['caveman', '--version'])).ok
+  const plugins = (await sh($, ['claude', 'plugin', 'list'])).out
+  const hasPlugin = plugins.includes('caveman@caveman')
+  const isSetUp = (await $.store.get('setupDone')) === true
+  if (hasCli && hasPlugin && isSetUp) return true
+
+  const missing = [!hasCli && 'the caveman CLI (npm i -g @caveman-ai/cli)', !isSetUp && 'caveman setup', !hasPlugin && 'the caveman@caveman Claude plugin'].filter(Boolean).join(', ')
+  let pick = ''
+  try {
+    pick = await $.ui.ask(`Heavy needs ${missing}. Heavy also routes Claude's traffic through caveman's local proxy. Install now?`, ['Install and turn on', 'Cancel'])
+  } catch {
+    return false
+  }
+  if (pick !== 'Install and turn on') return false
+
+  const fail = async (what: string, r: Ran) => {
+    await step($, '')
+    $.ui.toast(`Caveman Heavy: ${what} failed - ${r.out.split('\n').slice(-2).join(' ').slice(0, 200)}`)
+    return false
+  }
+  if (!hasCli) {
+    await step($, 'installing the caveman CLI (npm)…')
+    const r = await sh($, ['npm', 'i', '-g', '@caveman-ai/cli'], 600_000)
+    if (!r.ok || !(await sh($, ['caveman', '--version'])).ok) return fail('npm i -g @caveman-ai/cli', r)
+  }
+  if (!isSetUp) {
+    await step($, 'running caveman setup…')
+    const r = await sh($, ['caveman', 'setup', '--yes'], 600_000)
+    if (!r.ok) return fail('caveman setup --yes', r)
+    await $.store.set('setupDone', true)
+  }
+  if (!hasPlugin) {
+    await step($, 'adding the caveman marketplace…')
+    const markets = (await sh($, ['claude', 'plugin', 'marketplace', 'list'])).out
+    if (!/\bcaveman\b(?!-toggle)/.test(markets)) {
+      const m = await sh($, ['claude', 'plugin', 'marketplace', 'add', 'JuliusBrussee/caveman'], 300_000)
+      if (!m.ok && !/already/i.test(m.out)) return fail('claude plugin marketplace add JuliusBrussee/caveman', m)
+    }
+    await step($, 'installing the caveman Claude plugin…')
+    const p = await sh($, ['claude', 'plugin', 'install', 'caveman@caveman', '--scope', 'user'], 300_000)
+    if (!p.ok && !/already/i.test(p.out)) return fail('claude plugin install caveman@caveman', p)
+  }
+  await step($, '')
+  return true
 }
 
 async function setHeavy($: Engine, isOn: boolean) {
-  await $.process.run(['claude', 'plugin', isOn ? 'enable' : 'disable', 'caveman@caveman', '--scope', 'user'])
-  await caveman($, [isOn ? 'enable' : 'disable', 'claude'])
-  await $.store.set('heavy', isOn)
+  if (isOn) {
+    if (!(await ensureHeavyReady($))) return
+    await step($, 'turning Heavy on…')
+    await sh($, ['claude', 'plugin', 'enable', 'caveman@caveman', '--scope', 'user'])
+    const r = await sh($, ['caveman', 'enable', 'claude'], 300_000)
+    await step($, '')
+    if (!r.ok) {
+      $.ui.toast('Caveman Heavy: caveman enable claude failed - ' + r.out.slice(-200))
+      return
+    }
+    await $.store.set('heavy', true)
+    $.ui.toast('Caveman Heavy is on. Restart open chats to load it.')
+    return
+  }
+  await step($, 'turning Heavy off…')
+  await sh($, ['claude', 'plugin', 'disable', 'caveman@caveman', '--scope', 'user'])
+  await sh($, ['caveman', 'disable', 'claude'], 300_000)
+  await step($, '')
+  await $.store.set('heavy', false)
 }
 
 async function close($: Engine) {
@@ -109,7 +192,8 @@ export const register: Register = on => {
     const heavy = await heavyOn($)
     const onNow = await liteOn($)
     const loaded = await read($, heavyAtStart)
-    const heavyTitle = !heavy ? 'Heavy · off' : loaded ? 'Heavy · on in this chat' : 'Heavy · on · restart this chat to load'
+    const working = await read($, busy)
+    const heavyTitle = working ? 'Heavy · ' + working : !heavy ? 'Heavy · off' : loaded ? 'Heavy · on in this chat' : 'Heavy · on · restart this chat to load'
     const lite = (t: string) => (heavy ? t + ' (off: Heavy on)' : t)
     const act = (fn: () => Promise<void>) => async () => { await fn(); await close($) }
     // Compact: one line per switch, a red Off and a green On; the active one filled

@@ -17,7 +17,9 @@ Turns the real [JuliusBrussee/caveman](https://github.com/JuliusBrussee/caveman)
 
 Heavy On turns Lite off. Off runs `caveman disable claude` and disables the plugin. New chats pick up a change; open chats need a restart to load Heavy, and none to drop it.
 
-One-time setup for Heavy:
+Setup is automatic: the first time you turn Heavy on, the mod asks once, then installs whatever is missing -
+`npm i -g @caveman-ai/cli`, `caveman setup --yes`, the `JuliusBrussee/caveman` marketplace and the `caveman@caveman`
+plugin - showing each step in the menu, and turns Heavy on. Needs Node.js / npm on PATH. To do it by hand instead:
 
 ```
 npm i -g @caveman-ai/cli
