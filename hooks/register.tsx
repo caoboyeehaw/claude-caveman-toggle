@@ -43,6 +43,22 @@ async function setAll($: Engine, key: 'now' | 'forward', isOn: boolean) {
   await $.store.set(key, { isOn, at })
 }
 
+// HEAVY: the real caveman (JuliusBrussee/caveman): its Claude plugin (/caveman, /ultracave, /megacave, compress...)
+// plus its shell-output shrinking hook, written bash-safe into ~/.claude/settings.json. Needs `npm i -g @caveman-ai/cli`
+// (run `caveman setup --install` once for its local tools). Machine-wide; new and restarted chats pick it up.
+const HOOK_JS = `const fs=require('fs'),os=require('os'),p=require('path');
+const f=p.join(os.homedir(),'.claude','settings.json');let s={};try{s=JSON.parse(fs.readFileSync(f,'utf8'))}catch(e){}
+const cli=p.join(process.env.APPDATA||'','npm','node_modules','@caveman-ai','cli','dist','index.js').split(p.sep).join('/');
+const cmd='node "'+cli+'" shrink-hook';s.hooks=s.hooks||{};let pre=(s.hooks.PreToolUse||[]).filter(h=>!JSON.stringify(h).includes('shrink-hook'));
+if(process.argv[1]==='on')pre.push({matcher:'Bash',hooks:[{type:'command',command:cmd}]});s.hooks.PreToolUse=pre;
+fs.writeFileSync(f,JSON.stringify(s,null,2));`
+
+async function setHeavy($: Engine, isOn: boolean) {
+  await $.process.run(['claude', 'plugin', isOn ? 'enable' : 'disable', 'caveman@caveman', '--scope', 'user'])
+  await $.process.run(['node', '-e', HOOK_JS, isOn ? 'on' : 'off'])
+  await $.store.set('heavy', isOn)
+}
+
 async function close($: Engine) {
   await update($, menuOpen, () => false)
 }
@@ -53,11 +69,11 @@ export const register: Register = on => {
       const t = await $.clock.now()
       await update($, startedAt, () => t)
     }
-    $.command.register({ name: 'caveman', description: 'Open the caveman menu (this chat / all chats)' })
+    $.command.register({ name: 'caveman-menu', description: 'Open the caveman Lite / Heavy menu' })
     return next(e)
   })
 
-  on('command.run', { name: 'caveman' }, async ($, e, next) => {
+  on('command.run', { name: 'caveman-menu' }, async ($, e, next) => {
     await update($, menuOpen, () => true)
     return { text: 'Caveman menu opened above the message box.' }
   })
@@ -74,6 +90,7 @@ export const register: Register = on => {
     if (e.props.hasSurvey || !(await read($, menuOpen))) return next(e)
     const { Box, Button, Text } = $.ui.resolve(e)
     const onNow = await isOnNow($)
+    const heavy = (await $.store.get('heavy')) === true
     const act = (fn: () => Promise<void>) => async () => { await fn(); await close($) }
     // A quiet segmented Off | On pair, same size on every row; the active side in the accent colour
     const seg = (k: string, label: string, isActive: boolean, onPress: () => Promise<void>) => (
@@ -98,12 +115,24 @@ export const register: Register = on => {
     return (
       <Box flexDirection="column" paddingX={2} paddingY={1} backgroundColor="surface-1" borderStyle="round" borderColor="border">
         <Box flexDirection="row" justifyContent="space-between">
-          <Text color="text-primary" bold>🗿 Caveman <Text color={onNow ? 'text-accent' : 'text-muted'}>· {onNow ? 'on' : 'off'} in this chat</Text></Text>
+          <Text color="text-primary" bold>🗿 Caveman{heavy ? ' · Heavy on' : ''} <Text color={onNow ? 'text-accent' : 'text-muted'}>· {onNow ? 'on' : 'off'} in this chat</Text></Text>
           <Button key="close" label="✕" plain dimColor onPress={() => close($)} />
         </Box>
+        <Text color="text-muted" bold>LITE · answer style only</Text>
         {row('This chat', 'Only this conversation', 'chat', () => setChat($, false), () => setChat($, true), true)}
         {row('All chats · now', 'Every chat, open ones included', 'now', () => setAll($, 'now', false), () => setAll($, 'now', true))}
         {row('All chats · going forward', 'New chats only; open chats keep theirs', 'fwd', () => setAll($, 'forward', false), () => setAll($, 'forward', true))}
+        <Text color="text-muted" bold>HEAVY · the full caveman tool</Text>
+        <Box key="heavy" flexDirection="row" justifyContent="space-between" paddingY={1}>
+          <Box flexDirection="column">
+            <Text color="text-primary">Caveman Heavy</Text>
+            <Text color="text-muted">Its plugin + output shrinking, every chat; restart chats to apply</Text>
+          </Box>
+          <Box flexDirection="row" borderStyle="round" borderColor="border">
+            {seg('heavy-off', 'Off', !heavy, act(() => setHeavy($, false)))}
+            {seg('heavy-on', 'On', heavy, act(() => setHeavy($, true)))}
+          </Box>
+        </Box>
       </Box>
     )
   })
@@ -113,7 +142,7 @@ export const register: Register = on => {
     const onNow = await isOnNow($)
     return (
       <Box>
-        <Button key="caveman" label={onNow ? '🗿 Caveman: on ▾' : '🗿 Caveman: off ▾'} onPress={() => update($, menuOpen, v => !v)} />
+        <Button key="caveman" label={'🗿 Lite: ' + (onNow ? 'on' : 'off') + ((await $.store.get('heavy')) === true ? ' · Heavy: on' : '') + ' ▾'} onPress={() => update($, menuOpen, v => !v)} />
         {await next(e)}
       </Box>
     )
