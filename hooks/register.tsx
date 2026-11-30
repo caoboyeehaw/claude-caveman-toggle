@@ -1,40 +1,81 @@
 import { atom, read, update } from 'claude-code'
 import type { Register, Engine } from 'claude-code'
 
-const isOn = atom({ plugin: 'caveman-toggle', key: 'isOn' } as const, false)
+import type { CavemanLocal } from '../types'
+
+// This chat's own choice; the all-chats choice lives in $.store (shared by every session).
+// Whichever was made last wins.
+const local = atom({ plugin: 'caveman-toggle', key: 'local' } as const, null as CavemanLocal | null)
 
 const RULES = `Caveman mode is ON. Answer in terse caveman style: answer first, short sentences, drop articles, filler, greetings and recaps. Keep code, commands, file paths, numbers and error text exactly as they are. Keep "not"/"never". Warnings about irreversible or risky actions stay in full sentences.`
 
-async function toggle($: Engine) {
-  const now = !(await read($, isOn))
-  await update($, isOn, () => now)
-  $.ui.toast(now ? '🗿 Caveman on' : 'Caveman off')
+type Global = { isOn: boolean; at: number }
+
+async function globalOf($: Engine): Promise<Global | null> {
+  const g = (await $.store.get('global')) as Global | undefined
+  return g && typeof g.isOn === 'boolean' ? g : null
+}
+
+async function isOnNow($: Engine) {
+  const l = await read($, local)
+  const g = await globalOf($)
+  if (l && (!g || l.at >= g.at)) return l.isOn
+  return g ? g.isOn : false
+}
+
+async function toggleChat($: Engine) {
+  const now = !(await isOnNow($))
+  const at = await $.clock.now()
+  await update($, local, () => ({ isOn: now, at }))
+  $.ui.toast(now ? '🗿 Caveman on (this chat)' : 'Caveman off (this chat)')
   return now
+}
+
+async function chooseAll($: Engine) {
+  let pick: string
+  try {
+    pick = await $.ui.ask('Turn caveman on or off for all chats?', ['On for all chats', 'Off for all chats'])
+  } catch {
+    return
+  }
+  if (pick !== 'On for all chats' && pick !== 'Off for all chats') return
+  const isOn = pick === 'On for all chats'
+  const at = await $.clock.now()
+  await $.store.set('global', { isOn, at })
+  await update($, local, () => ({ isOn, at }))
+  $.ui.toast(isOn ? '🗿 Caveman on in all chats' : 'Caveman off in all chats')
 }
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    $.command.register({ name: 'caveman', description: 'Toggle terse caveman-style answers' })
+    $.command.register({ name: 'caveman', description: 'Toggle terse caveman-style answers in this chat' })
+    $.command.register({ name: 'caveman-all', description: 'Turn caveman on or off in every chat' })
     return next(e)
   })
 
   on('command.run', { name: 'caveman' }, async ($, e, next) => {
-    const now = await toggle($)
-    return { text: now ? 'Caveman mode on.' : 'Caveman mode off.' }
+    const now = await toggleChat($)
+    return { text: now ? 'Caveman mode on (this chat).' : 'Caveman mode off (this chat).' }
+  })
+
+  on('command.run', { name: 'caveman-all' }, async ($, e, next) => {
+    await chooseAll($)
+    return { text: (await isOnNow($)) ? 'Caveman is on.' : 'Caveman is off.' }
   })
 
   on('prompt.compose', async ($, e, next) => {
     const r = await next(e)
-    if (!(await read($, isOn))) return r
+    if (!(await isOnNow($))) return r
     return { ...r, sections: [...r.sections, { id: 'caveman-toggle:rules', text: RULES, scope: 'session' }] }
   })
 
   on('ui.render', { component: 'SessionMode' }, async ($, e, next) => {
     const { Box, Button } = $.ui.resolve(e)
-    const on_ = await read($, isOn)
+    const onNow = await isOnNow($)
     return (
       <Box>
-        <Button key="caveman" label={on_ ? '🗿 Caveman: on' : '🗿 Caveman: off'} onPress={() => toggle($)} />
+        <Button key="caveman" label={onNow ? '🗿 Caveman: on' : '🗿 Caveman: off'} onPress={() => toggleChat($)} />
+        <Button key="caveman-all" label="🗿 All chats…" onPress={() => chooseAll($)} />
         {await next(e)}
       </Box>
     )

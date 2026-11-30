@@ -1,6 +1,6 @@
 declare module 'claude-code' {
   interface PluginState {
-    'caveman-toggle': { isOn: boolean }
+    'caveman-toggle': { local: CavemanLocal | null }
   }
 }
-export type CavemanState = { isOn: boolean }
+export type CavemanLocal = { isOn: boolean; at: number }
