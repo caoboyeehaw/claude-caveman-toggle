@@ -27,7 +27,6 @@ async function toggleChat($: Engine) {
   const now = !(await isOnNow($))
   const at = await $.clock.now()
   await update($, local, () => ({ isOn: now, at }))
-  $.ui.toast(now ? '🗿 Caveman on (this chat)' : 'Caveman off (this chat)')
   return now
 }
 
@@ -61,7 +60,6 @@ async function applyAll($: Engine, pick: string) {
   const at = await $.clock.now()
   await $.store.set('global', { isOn, at })
   await update($, local, () => ({ isOn, at }))
-  $.ui.toast(isOn ? '🗿 Caveman on in all chats' : 'Caveman off in all chats')
 }
 
 export const register: Register = on => {
