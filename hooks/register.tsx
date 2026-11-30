@@ -92,47 +92,35 @@ export const register: Register = on => {
     const onNow = await isOnNow($)
     const heavy = (await $.store.get('heavy')) === true
     const act = (fn: () => Promise<void>) => async () => { await fn(); await close($) }
-    // A quiet segmented Off | On pair, same size on every row; the active side in the accent colour
-    const seg = (k: string, label: string, isActive: boolean, onPress: () => Promise<void>) => (
-      <Box key={k} width={56} justifyContent="center">
-        <Button key={k} label={label} plain dimColor={!isActive} onPress={onPress}>
-          <Text color={isActive ? 'text-accent' : 'text-secondary'} bold={isActive}>{label}</Text>
+    // Compact: one line per switch, a red Off and a green On; the active one filled
+    const pill = (k: string, isOff: boolean, isActive: boolean, onPress: () => Promise<void>) => (
+      <Box key={k} backgroundColor={isActive ? (isOff ? 'bg-danger' : 'bg-success') : undefined} paddingX={1}>
+        <Button key={k} label={isOff ? 'Off' : 'On'} plain onPress={onPress}>
+          <Text color={isOff ? 'text-danger' : 'text-success'} bold={isActive}>{isOff ? 'Off' : 'On'}</Text>
         </Button>
       </Box>
     )
-    const row = (title: string, hint: string, k: string, off: () => Promise<void>, on_: () => Promise<void>, mark?: boolean) => (
-      <Box key={k} flexDirection="row" justifyContent="space-between" paddingY={1}>
-        <Box flexDirection="column">
-          <Text color="text-primary">{title}</Text>
-          <Text color="text-muted">{hint}</Text>
-        </Box>
-        <Box flexDirection="row" borderStyle="round" borderColor="border">
-          {seg(k + '-off', 'Off', !!mark && !onNow, act(off))}
-          {seg(k + '-on', 'On', !!mark && onNow, act(on_))}
+    const line = (k: string, title: string, active: boolean | null, off: () => Promise<void>, on_: () => Promise<void>) => (
+      <Box key={k} flexDirection="row" justifyContent="space-between" alignItems="center">
+        <Text color="text-secondary">{title}</Text>
+        <Box flexDirection="row" gap={1}>
+          {pill(k + '-off', true, active === false, act(off))}
+          {pill(k + '-on', false, active === true, act(on_))}
         </Box>
       </Box>
     )
     return (
-      <Box flexDirection="column" paddingX={2} paddingY={1} backgroundColor="surface-1" borderStyle="round" borderColor="border">
-        <Box flexDirection="row" justifyContent="space-between">
-          <Text color="text-primary" bold>🗿 Caveman{heavy ? ' · Heavy on' : ''} <Text color={onNow ? 'text-accent' : 'text-muted'}>· {onNow ? 'on' : 'off'} in this chat</Text></Text>
+      <Box flexDirection="column" gap={0} paddingX={1} backgroundColor="surface-1">
+        <Box flexDirection="row" justifyContent="space-between" alignItems="center">
+          <Text bold color="text-primary">🗿 Caveman</Text>
           <Button key="close" label="✕" plain dimColor onPress={() => close($)} />
         </Box>
-        <Text color="text-muted" bold>LITE · answer style only</Text>
-        {row('This chat', 'Only this conversation', 'chat', () => setChat($, false), () => setChat($, true), true)}
-        {row('All chats · now', 'Every chat, open ones included', 'now', () => setAll($, 'now', false), () => setAll($, 'now', true))}
-        {row('All chats · going forward', 'New chats only; open chats keep theirs', 'fwd', () => setAll($, 'forward', false), () => setAll($, 'forward', true))}
-        <Text color="text-muted" bold>HEAVY · the full caveman tool</Text>
-        <Box key="heavy" flexDirection="row" justifyContent="space-between" paddingY={1}>
-          <Box flexDirection="column">
-            <Text color="text-primary">Caveman Heavy</Text>
-            <Text color="text-muted">Its plugin + output shrinking, every chat; restart chats to apply</Text>
-          </Box>
-          <Box flexDirection="row" borderStyle="round" borderColor="border">
-            {seg('heavy-off', 'Off', !heavy, act(() => setHeavy($, false)))}
-            {seg('heavy-on', 'On', heavy, act(() => setHeavy($, true)))}
-          </Box>
-        </Box>
+        <Text color="text-muted">Lite · answer style</Text>
+        {line('chat', 'This chat', onNow, () => setChat($, false), () => setChat($, true))}
+        {line('now', 'All chats, now', null, () => setAll($, 'now', false), () => setAll($, 'now', true))}
+        {line('fwd', 'New chats', null, () => setAll($, 'forward', false), () => setAll($, 'forward', true))}
+        <Text color="text-muted">Heavy · full caveman tool (restart chats)</Text>
+        {line('heavy', 'Heavy, every chat', heavy, () => setHeavy($, false), () => setHeavy($, true))}
       </Box>
     )
   })
