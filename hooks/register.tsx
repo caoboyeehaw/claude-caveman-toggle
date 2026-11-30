@@ -75,23 +75,31 @@ export const register: Register = on => {
     const { Box, Button, Text } = $.ui.resolve(e)
     const onNow = await isOnNow($)
     const act = (fn: () => Promise<void>) => async () => { await fn(); await close($) }
+    // A quiet segmented Off | On pair, same size on every row; the active side in the accent colour
+    const seg = (k: string, label: string, isActive: boolean, onPress: () => Promise<void>) => (
+      <Box key={k} width={56} justifyContent="center">
+        <Button key={k} label={label} plain dimColor={!isActive} onPress={onPress}>
+          <Text color={isActive ? 'text-accent' : 'text-secondary'} bold={isActive}>{label}</Text>
+        </Button>
+      </Box>
+    )
     const row = (title: string, hint: string, k: string, off: () => Promise<void>, on_: () => Promise<void>, mark?: boolean) => (
-      <Box key={k} flexDirection="row" gap={2} justifyContent="space-between">
-        <Box flexDirection="column" width={34}>
-          <Text bold>{title}</Text>
-          <Text dimColor>{hint}</Text>
+      <Box key={k} flexDirection="row" justifyContent="space-between" paddingY={1}>
+        <Box flexDirection="column">
+          <Text color="text-primary">{title}</Text>
+          <Text color="text-muted">{hint}</Text>
         </Box>
-        <Box flexDirection="row" gap={1}>
-          <Button key={k + '-off'} label={mark && !onNow ? '✓ Off' : 'Off'} onPress={act(off)} />
-          <Button key={k + '-on'} label={mark && onNow ? '✓ On' : 'On'} onPress={act(on_)} />
+        <Box flexDirection="row" borderStyle="round" borderColor="border">
+          {seg(k + '-off', 'Off', !!mark && !onNow, act(off))}
+          {seg(k + '-on', 'On', !!mark && onNow, act(on_))}
         </Box>
       </Box>
     )
     return (
-      <Box flexDirection="column" gap={1} padding={1} backgroundColor="surface-2" borderStyle="round" borderColor="border">
+      <Box flexDirection="column" paddingX={2} paddingY={1} backgroundColor="surface-1" borderStyle="round" borderColor="border">
         <Box flexDirection="row" justifyContent="space-between">
-          <Text bold>🗿 Caveman · {onNow ? 'on' : 'off'} in this chat</Text>
-          <Button key="close" label="✕" plain onPress={() => close($)} />
+          <Text color="text-primary" bold>🗿 Caveman <Text color={onNow ? 'text-accent' : 'text-muted'}>· {onNow ? 'on' : 'off'} in this chat</Text></Text>
+          <Button key="close" label="✕" plain dimColor onPress={() => close($)} />
         </Box>
         {row('This chat', 'Only this conversation', 'chat', () => setChat($, false), () => setChat($, true), true)}
         {row('All chats · now', 'Every chat, open ones included', 'now', () => setAll($, 'now', false), () => setAll($, 'now', true))}
