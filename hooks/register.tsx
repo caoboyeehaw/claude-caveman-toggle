@@ -7,6 +7,8 @@ import type { CavemanLocal } from '../types'
 // Whichever was made last wins.
 const local = atom({ plugin: 'caveman-toggle', key: 'local' } as const, null as CavemanLocal | null)
 
+const menuOpen = atom({ plugin: 'caveman-toggle', key: 'menuOpen' } as const, false)
+
 const RULES = `Caveman mode is ON. Answer in terse caveman style: answer first, short sentences, drop articles, filler, greetings and recaps. Keep code, commands, file paths, numbers and error text exactly as they are. Keep "not"/"never". Warnings about irreversible or risky actions stay in full sentences.`
 
 type Global = { isOn: boolean; at: number }
@@ -30,18 +32,9 @@ async function toggleChat($: Engine) {
   return now
 }
 
-// One button (the desktop footer draws one control reliably): a menu for this chat or all chats.
-async function menu($: Engine) {
-  const onNow = await isOnNow($)
-  const here = onNow ? 'Off in this chat' : 'On in this chat'
-  let pick: string
-  try {
-    pick = await $.ui.ask('Caveman: this chat or all chats?', [here, 'On for all chats', 'Off for all chats'])
-  } catch {
-    return
-  }
-  if (pick === here) return void (await toggleChat($))
-  await applyAll($, pick)
+async function setChat($: Engine, isOn: boolean) {
+  const at = await $.clock.now()
+  await update($, local, () => ({ isOn, at }))
 }
 
 async function chooseAll($: Engine) {
@@ -60,6 +53,7 @@ async function applyAll($: Engine, pick: string) {
   const at = await $.clock.now()
   await $.store.set('global', { isOn, at })
   await update($, local, () => ({ isOn, at }))
+  await update($, menuOpen, () => false)
 }
 
 export const register: Register = on => {
@@ -85,12 +79,31 @@ export const register: Register = on => {
     return { ...r, sections: [...r.sections, { id: 'caveman-toggle:rules', text: RULES, scope: 'session' }] }
   })
 
+  // The menu: a panel right above the message box, drawn in the message box's own colours
+  on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
+    if (e.props.hasSurvey || !(await read($, menuOpen))) return next(e)
+    const { Box, Button, Text } = $.ui.resolve(e)
+    const onNow = await isOnNow($)
+    const close = () => update($, menuOpen, () => false)
+    return (
+      <Box flexDirection="column" gap={1} padding={1} backgroundColor="surface-2" borderStyle="round" borderColor="border">
+        <Text>🗿 Caveman is {onNow ? 'on' : 'off'} in this chat</Text>
+        <Box flexDirection="row" gap={1}>
+          <Button key="here" label={onNow ? 'Off in this chat' : 'On in this chat'} onPress={async () => { await setChat($, !onNow); await close() }} />
+          <Button key="all-on" label="On for all chats" onPress={() => applyAll($, 'On for all chats')} />
+          <Button key="all-off" label="Off for all chats" onPress={() => applyAll($, 'Off for all chats')} />
+          <Button key="close" label="Close" onPress={close} />
+        </Box>
+      </Box>
+    )
+  })
+
   on('ui.render', { component: 'SessionMode' }, async ($, e, next) => {
     const { Box, Button } = $.ui.resolve(e)
     const onNow = await isOnNow($)
     return (
       <Box>
-        <Button key="caveman" label={onNow ? '🗿 Caveman: on ▾' : '🗿 Caveman: off ▾'} onPress={() => menu($)} />
+        <Button key="caveman" label={onNow ? '🗿 Caveman: on ▾' : '🗿 Caveman: off ▾'} onPress={() => update($, menuOpen, v => !v)} />
         {await next(e)}
       </Box>
     )
