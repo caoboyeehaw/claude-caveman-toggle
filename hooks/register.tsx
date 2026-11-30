@@ -10,6 +10,8 @@ import type { CavemanLocal } from '../types'
 const local = atom({ plugin: 'caveman-toggle', key: 'local' } as const, null as CavemanLocal | null)
 const menuOpen = atom({ plugin: 'caveman-toggle', key: 'menuOpen' } as const, false)
 const startedAt = atom({ plugin: 'caveman-toggle', key: 'startedAt' } as const, 0)
+// Was Heavy on when this chat started? Heavy (a plugin + a settings hook) only loads at a chat's start.
+const heavyAtStart = atom({ plugin: 'caveman-toggle', key: 'heavyAtStart' } as const, false)
 
 const RULES = `Caveman mode is ON. Answer in terse caveman style: answer first, short sentences, drop articles, filler, greetings and recaps. Keep code, commands, file paths, numbers and error text exactly as they are. Keep "not"/"never". Warnings about irreversible or risky actions stay in full sentences.`
 
@@ -33,12 +35,23 @@ async function isOnNow($: Engine) {
   return cands.reduce((a, b) => (b.at >= a.at ? b : a)).isOn
 }
 
+async function heavyOn($: Engine) {
+  return (await $.store.get('heavy')) === true
+}
+
+// Lite applies only while Heavy is off: Heavy on means Lite off
+async function liteOn($: Engine) {
+  return !(await heavyOn($)) && (await isOnNow($))
+}
+
 async function setChat($: Engine, isOn: boolean) {
+  if (isOn && (await heavyOn($))) await setHeavy($, false)
   const at = await $.clock.now()
   await update($, local, () => ({ isOn, at }))
 }
 
 async function setAll($: Engine, key: 'now' | 'forward', isOn: boolean) {
+  if (isOn && (await heavyOn($))) await setHeavy($, false)
   const at = await $.clock.now()
   await $.store.set(key, { isOn, at })
 }
@@ -68,6 +81,8 @@ export const register: Register = on => {
     if (!(await read($, startedAt))) {
       const t = await $.clock.now()
       await update($, startedAt, () => t)
+      const h = await heavyOn($)
+      await update($, heavyAtStart, () => h)
     }
     $.command.register({ name: 'caveman-menu', description: 'Open the caveman Lite / Heavy menu' })
     return next(e)
@@ -80,7 +95,7 @@ export const register: Register = on => {
 
   on('prompt.compose', async ($, e, next) => {
     const r = await next(e)
-    if (!(await isOnNow($))) return r
+    if (!(await liteOn($))) return r
     return { ...r, sections: [...r.sections, { id: 'caveman-toggle:rules', text: RULES, scope: 'session' }] }
   })
 
@@ -89,8 +104,11 @@ export const register: Register = on => {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     if (e.props.hasSurvey || !(await read($, menuOpen))) return next(e)
     const { Box, Button, Text } = $.ui.resolve(e)
-    const onNow = await isOnNow($)
-    const heavy = (await $.store.get('heavy')) === true
+    const heavy = await heavyOn($)
+    const onNow = await liteOn($)
+    const loaded = await read($, heavyAtStart)
+    const heavyTitle = !heavy ? 'Heavy · off' : loaded ? 'Heavy · on in this chat' : 'Heavy · on · restart this chat to load'
+    const lite = (t: string) => (heavy ? t + ' (off: Heavy on)' : t)
     const act = (fn: () => Promise<void>) => async () => { await fn(); await close($) }
     // Compact: one line per switch, a red Off and a green On; the active one filled
     const pill = (k: string, isOff: boolean, isActive: boolean, onPress: () => Promise<void>) => (
@@ -116,10 +134,10 @@ export const register: Register = on => {
           <Text bold color="text-primary">🗿 Caveman</Text>
           <Button key="close" label="✕" plain dimColor onPress={() => close($)} />
         </Box>
-        {line('chat', 'Lite · this chat', onNow, () => setChat($, false), () => setChat($, true))}
-        {line('now', 'Lite · all chats, now', null, () => setAll($, 'now', false), () => setAll($, 'now', true))}
-        {line('fwd', 'Lite · new chats', null, () => setAll($, 'forward', false), () => setAll($, 'forward', true))}
-        {line('heavy', 'Heavy · every chat (restart)', heavy, () => setHeavy($, false), () => setHeavy($, true))}
+        {line('chat', lite('Lite · this chat'), heavy ? null : onNow, () => setChat($, false), () => setChat($, true))}
+        {line('now', lite('Lite · all chats, now'), null, () => setAll($, 'now', false), () => setAll($, 'now', true))}
+        {line('fwd', lite('Lite · new chats'), null, () => setAll($, 'forward', false), () => setAll($, 'forward', true))}
+        {line('heavy', heavyTitle, heavy, () => setHeavy($, false), () => setHeavy($, true))}
       </Box>
       </Box>
     )
@@ -127,10 +145,13 @@ export const register: Register = on => {
 
   on('ui.render', { component: 'SessionMode' }, async ($, e, next) => {
     const { Box, Button } = $.ui.resolve(e)
-    const onNow = await isOnNow($)
+    const heavy = await heavyOn($)
+    const label = heavy
+      ? '🗿 Heavy: on' + ((await read($, heavyAtStart)) ? '' : ' (restart)')
+      : '🗿 Lite: ' + ((await liteOn($)) ? 'on' : 'off')
     return (
       <Box>
-        <Button key="caveman" label={'🗿 Lite: ' + (onNow ? 'on' : 'off') + ((await $.store.get('heavy')) === true ? ' · Heavy: on' : '') + ' ▾'} onPress={() => update($, menuOpen, v => !v)} />
+        <Button key="caveman" label={label + ' ▾'} onPress={() => update($, menuOpen, v => !v)} />
         {await next(e)}
       </Box>
     )
