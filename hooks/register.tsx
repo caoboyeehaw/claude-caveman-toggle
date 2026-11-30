@@ -81,9 +81,10 @@ export const register: Register = on => {
     if (!(await read($, startedAt))) {
       const t = await $.clock.now()
       await update($, startedAt, () => t)
-      const h = await heavyOn($)
-      await update($, heavyAtStart, () => h)
     }
+    // every (re)start of this chat loads what Heavy is now, a resumed chat included
+    const h = await heavyOn($)
+    await update($, heavyAtStart, () => h)
     $.command.register({ name: 'caveman-menu', description: 'Open the caveman Lite / Heavy menu' })
     return next(e)
   })
